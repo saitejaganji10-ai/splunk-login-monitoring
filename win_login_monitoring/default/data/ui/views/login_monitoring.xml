@@ -1,0 +1,67 @@
+<form version="1.1" theme="dark">
+  <label>Windows login monitoring</label>
+  <description>Click a finding, a source or an account to investigate it.</description>
+  <search id="logons">
+    <query>`win_security` (action=failure OR action=success) | fields _time action user src dest status_code Logon_Type</query>
+    <earliest>$time.earliest$</earliest>
+    <latest>$time.latest$</latest>
+  </search>
+  <search id="findings">
+    <query>`all_findings` | eval rank=case(severity="critical",1,severity="high",2,true(),3) | sort 0 rank -last_seen</query>
+    <earliest>$time.earliest$</earliest>
+    <latest>$time.latest$</latest>
+  </search>
+  <fieldset submitButton="false">
+    <input type="time" token="time">
+      <label>Time range</label>
+      <default><earliest>-7d@d</earliest><latest>now</latest></default>
+    </input>
+  </fieldset>
+  <row>
+    <panel><single><title>Critical findings</title>
+      <search base="findings"><query>stats count(eval(severity="critical")) AS n</query></search>
+      <option name="colorMode">none</option><option name="useColors">1</option><option name="rangeValues">[0]</option><option name="rangeColors">["0xefefef","0xeb6263"]</option></single></panel>
+    <panel><single><title>All findings</title>
+      <search base="findings"><query>stats count</query></search></single></panel>
+    <panel><single><title>Failed logons</title>
+      <search base="logons"><query>stats count(eval(action="failure")) AS n</query></search></single></panel>
+    <panel><single><title>Successful logons</title>
+      <search base="logons"><query>stats count(eval(action="success")) AS n</query></search></single></panel>
+    <panel><single><title>Accounts with a failure</title>
+      <search base="logons"><query>search action=failure | stats dc(user)</query></search></single></panel>
+  </row>
+  <row>
+    <panel><table><title>Findings to review, most severe first</title>
+      <search base="findings"><query>eval "First seen"=strftime(first_seen,"%a %d %b %H:%M"), "Last seen"=strftime(last_seen,"%a %d %b %H:%M") | rename severity AS Severity detection AS Finding user AS Account src AS Source detail AS Detail | table Severity Finding Account Source "First seen" "Last seen" Detail</query></search>
+      <option name="count">15</option>
+      <format type="color" field="Severity"><colorPalette type="map">{"critical":#B3393B,"high":#A8501C,"medium":#7A5A10}</colorPalette></format>
+      <drilldown><link target="_blank">/app/win_login_monitoring/login_investigation?form.user=*&amp;form.src=$row.Source|u$&amp;form.time.earliest=$time.earliest$&amp;form.time.latest=$time.latest$</link></drilldown></table></panel>
+  </row>
+  <row>
+    <panel><chart><title>Failed logons per hour</title>
+      <search base="logons"><query>search action=failure | timechart span=1h count AS "Failed logons"</query></search>
+      <option name="charting.chart">column</option><option name="charting.legend.placement">none</option>
+      <option name="charting.axisTitleX.visibility">collapsed</option><option name="charting.axisTitleY.visibility">collapsed</option>
+      <option name="charting.fieldColors">{"Failed logons":0x338ced}</option><option name="height">220</option></chart></panel>
+  </row>
+  <row>
+    <panel><chart><title>Sources with the most failed logons</title>
+      <search base="logons"><query>search action=failure | stats count AS "Failed logons" BY src | sort 10 -"Failed logons"</query></search>
+      <option name="charting.chart">bar</option><option name="charting.legend.placement">none</option><option name="charting.chart.showDataLabels">all</option>
+      <option name="charting.axisTitleX.visibility">collapsed</option><option name="charting.axisTitleY.visibility">collapsed</option>
+      <option name="charting.fieldColors">{"Failed logons":0x338ced}</option><option name="height">320</option>
+      <drilldown><link target="_blank">/app/win_login_monitoring/login_investigation?form.user=*&amp;form.src=$click.value|u$&amp;form.time.earliest=$time.earliest$&amp;form.time.latest=$time.latest$</link></drilldown></chart></panel>
+    <panel><chart><title>Accounts with the most failed logons</title>
+      <search base="logons"><query>search action=failure | stats count AS "Failed logons" BY user | sort 10 -"Failed logons"</query></search>
+      <option name="charting.chart">bar</option><option name="charting.legend.placement">none</option><option name="charting.chart.showDataLabels">all</option>
+      <option name="charting.axisTitleX.visibility">collapsed</option><option name="charting.axisTitleY.visibility">collapsed</option>
+      <option name="charting.fieldColors">{"Failed logons":0x338ced}</option><option name="height">320</option>
+      <drilldown><link target="_blank">/app/win_login_monitoring/login_investigation?form.src=*&amp;form.user=$click.value|u$&amp;form.time.earliest=$time.earliest$&amp;form.time.latest=$time.latest$</link></drilldown></chart></panel>
+  </row>
+  <row>
+    <panel><table><title>Why logons failed</title>
+      <search base="logons"><query>search action=failure | lookup logon_failure_codes status_code OUTPUT failure_reason | eval Reason=coalesce(failure_reason, "Code ".status_code) | stats count AS Failures dc(user) AS Accounts dc(src) AS Sources BY Reason | sort -Failures</query></search></table></panel>
+    <panel><table><title>How people logged on</title>
+      <search base="logons"><query>search Logon_Type=* | lookup logon_types Logon_Type OUTPUT logon_type_name | eval "Logon type"=coalesce(logon_type_name, "Type ".Logon_Type) | stats count(eval(action="success")) AS Worked count(eval(action="failure")) AS Failed BY "Logon type" | sort -Failed</query></search></table></panel>
+  </row>
+</form>

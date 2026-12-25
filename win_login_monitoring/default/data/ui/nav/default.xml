@@ -1,0 +1,6 @@
+<nav search_view="search">
+  <view name="login_monitoring" default="true"/>
+  <view name="login_investigation"/>
+  <view name="alerts"/>
+  <view name="search"/>
+</nav>

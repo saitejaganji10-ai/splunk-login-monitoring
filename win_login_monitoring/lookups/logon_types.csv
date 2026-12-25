@@ -1,0 +1,10 @@
+Logon_Type,logon_type_name
+2,At the keyboard
+3,Over the network
+4,Scheduled task
+5,Service
+7,Screen unlock
+8,Network (clear text)
+9,Run as other user
+10,Remote Desktop
+11,Cached credentials

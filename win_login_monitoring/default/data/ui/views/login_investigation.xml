@@ -1,0 +1,29 @@
+<form version="1.1" theme="dark">
+  <label>Investigate an account or source</label>
+  <fieldset submitButton="false">
+    <input type="text" token="user"><label>Account</label><default>*</default></input>
+    <input type="text" token="src"><label>Source address or machine</label><default>*</default></input>
+    <input type="time" token="time"><label>Time range</label><default><earliest>-7d@d</earliest><latest>now</latest></default></input>
+  </fieldset>
+  <search id="events">
+    <query>`win_security` EventCode IN (4624,4625,4740,4768,4771) user=$user|s$ src=$src|s$ | fields _time EventCode action user src dest status_code Logon_Type</query>
+    <earliest>$time.earliest$</earliest>
+    <latest>$time.latest$</latest>
+  </search>
+  <row>
+    <panel><chart><title>Logons over time</title>
+      <search base="events"><query>search action=* | timechart bins=200 count BY action | rename failure AS Failed success AS Worked</query></search>
+      <option name="charting.chart">column</option><option name="charting.chart.stackMode">stacked</option><option name="charting.legend.placement">top</option>
+      <option name="charting.axisTitleX.visibility">collapsed</option><option name="charting.axisTitleY.visibility">collapsed</option>
+      <option name="charting.fieldColors">{"Failed":0xe76624,"Worked":0x338ced}</option></chart></panel>
+  </row>
+  <row>
+    <panel><table><title>Accounts and machines touched</title>
+      <search base="events"><query>stats count(eval(action="failure")) AS Failed count(eval(action="success")) AS Worked min(_time) AS f max(_time) AS l BY user src dest | sort -Failed -Worked | eval "First seen"=strftime(f,"%d %b %H:%M:%S"), "Last seen"=strftime(l,"%d %b %H:%M:%S") | rename user AS Account src AS Source dest AS Machine | table Account Source Machine Failed Worked "First seen" "Last seen"</query></search></table></panel>
+  </row>
+  <row>
+    <panel><table><title>Event by event, newest first</title>
+      <search base="events"><query>lookup logon_failure_codes status_code OUTPUT failure_reason | lookup logon_types Logon_Type OUTPUT logon_type_name | eval Time=strftime(_time,"%a %d %b %H:%M:%S"), Result=case(EventCode=4740,"Locked out",action="failure","Failed",action="success","Worked",true(),"Ticket issued") | rename EventCode AS "Event ID" user AS Account src AS Source dest AS Machine logon_type_name AS "Logon type" failure_reason AS Reason | table Time "Event ID" Result Account Source Machine "Logon type" Reason</query></search>
+      <option name="count">20</option></table></panel>
+  </row>
+</form>
